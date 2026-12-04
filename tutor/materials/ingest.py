@@ -16,6 +16,8 @@ class PdfPage:
     number: int
     text: str
     error: str | None = None
+    # True when the text was read from the page's image by a model (see transcribe.py), not extracted.
+    transcribed: bool = False
 
 
 def _read_page(page: PageObject, number: int) -> PdfPage:

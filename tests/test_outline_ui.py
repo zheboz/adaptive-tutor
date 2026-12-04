@@ -3,7 +3,8 @@ import threading
 from unittest.mock import patch
 
 from tests.test_pdf_preview import button, previewed_pdf
-from tests.ui_helpers import UITestCase, add_material, begin, go_to_step, labels
+from tests.test_transcribe import picture_pdf
+from tests.ui_helpers import UITestCase, add_material, begin, go_to_step, labels, wait_for_outline
 from tutor.llm import LLMError
 from tutor.materials.outline import Outline, Topic
 
@@ -110,8 +111,41 @@ class OutlineUITests(UITestCase):
         go_to_step(self.app, 1)
         begin(self.app, "")
         self.assertNotIn("Page 2", labels(self.app))
-        self.assertIn("no readable text", self.app.warning[0].value)
+        self.assertIn("No text could be read", self.app.warning[0].value)
         generate.assert_called_once()
+        self.assertFalse(self.app.exception)
+
+    @patch("tutor.materials.outline.generate_outline")
+    def test_slides_printed_as_pictures_are_read_by_the_model(self, generate):
+        generate.return_value = self.outline
+        # One worker, so the replies reach the pages in order.
+        self.enterContext(patch("tutor.materials.transcribe.WORKERS", 1))
+        read = self.enterContext(patch("tutor.materials.transcribe.transcribe",
+                                       side_effect=["Gaussian and derivative", "Sobel kernels"]))
+        self.app.file_uploader[0].set_value(("slides.pdf", picture_pdf(2), "application/pdf")).run()
+        self.assertEqual(read.call_count, 2)
+        self.assertIn("2 with readable text", self.app.success[0].value)
+        self.assertTrue(any("the model read them into text" in caption.value for caption in self.app.caption))
+        self.app.run()
+        self.assertEqual(read.call_count, 2)
+        self.app.button(key="material_next").click().run()
+        wait_for_outline(self.app)
+        pages = generate.call_args.args[0]
+        self.assertEqual([page.text for page in pages], ["Gaussian and derivative", "Sobel kernels"])
+        self.assertFalse(self.app.exception)
+
+    def test_pictures_that_cannot_be_read_wait_for_try_again(self):
+        read = self.enterContext(patch("tutor.materials.transcribe.transcribe",
+                                       side_effect=LLMError("OpenAI returned HTTP 500.")))
+        self.app.file_uploader[0].set_value(("slides.pdf", picture_pdf(1), "application/pdf")).run()
+        self.assertIn("could not be read", self.app.error[0].value)
+        self.app.run()
+        self.assertEqual(read.call_count, 1)
+        read.side_effect = None
+        read.return_value = "Gaussian and derivative"
+        self.app.button(key="pictures_retry").click().run()
+        self.assertEqual(read.call_count, 2)
+        self.assertIn("1 with readable text", self.app.success[0].value)
         self.assertFalse(self.app.exception)
 
     @patch("tutor.materials.outline.generate_outline")

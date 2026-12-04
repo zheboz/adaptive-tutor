@@ -24,7 +24,8 @@ from tutor import llm
 from tutor.agent.qa import ask, start_qa
 from tutor.assessment.retrieval import build_index
 from tutor.llm import DEFAULT_MODEL, LLMError, Trace, generate_structured, tracing, using
-from tutor.materials.ingest import read_pdf_pages
+from tutor.materials import transcribe
+from tutor.materials.ingest import PdfPage, read_pdf_pages
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -152,6 +153,27 @@ def report(rows, tasks, runs, model, baseline_runs=1):
     return "\n".join(lines)
 
 
+TRANSCRIPTS = ROOT / "eval" / "transcripts"
+
+
+def load_pages(path, model):
+    """A PDF's pages. Pages that are pictures are read by the model once and kept in eval/transcripts/,
+    so every run of both systems, and the tasks written from them, see the same text."""
+    data = path.read_bytes()
+    pages = read_pdf_pages(data)
+    if not transcribe.pages_to_read(data, pages):
+        return pages
+    cache = TRANSCRIPTS / f"{path.stem}.json"
+    if cache.exists():
+        return [PdfPage(**page) for page in json.loads(cache.read_text())]
+    with using(os.environ["OPENAI_API_KEY"], model):
+        pages = transcribe.read_images(data, pages)
+    TRANSCRIPTS.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps([asdict(page) for page in pages], ensure_ascii=False, indent=1))
+    print(f"Read the pictures in {path.name}; kept in {cache}", flush=True)
+    return pages
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tasks", type=Path, default=ROOT / "tasks.jsonl")
@@ -175,7 +197,7 @@ def main():
     tasks = [t for t in tasks if args.category in (None, t["category"])][:args.limit]
     material = {}
     for name in dict.fromkeys(t.get("pdf") for t in tasks):
-        pages = read_pdf_pages((args.docs / name if name else args.pdf).read_bytes())
+        pages = load_pages(args.docs / name if name else args.pdf, args.model)
         material[name] = (pages, build_index(pages))
     jobs = ([("baseline", r, t) for r in range(1, args.baseline_runs + 1) for t in tasks]
             + [("agent", r, t) for r in range(1, args.runs + 1) for t in tasks])

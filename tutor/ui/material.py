@@ -13,7 +13,7 @@ import time
 import streamlit as st
 
 from tutor.llm import LLMError
-from tutor.materials import outline
+from tutor.materials import outline, transcribe
 from tutor.materials.ingest import PdfInputError, PdfPage, read_pdf_pages
 from tutor.ui import cards, check, learner, navigation, quiz, settings, units
 from tutor.ui.reader import READER_KEYS
@@ -26,7 +26,8 @@ _OUTLINE_STARTED = "outline_started"
 _OUTLINE_PROGRESS = "outline_progress"
 # One pool for the whole server: the app script itself runs again on every interaction.
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="outline")
-_PDF_KEYS = ("pdf_bytes", "pdf_name", "pdf_id", "pdf_error", "pdf_pages")
+_PDF_KEYS = ("pdf_bytes", "pdf_name", "pdf_id", "pdf_error", "pdf_pages", "pdf_pictures_read",
+             "pdf_pictures_error")
 _STUDY_KEYS = (
     "study_outline", "outline_error", "study_plan", "study_target_days", "draft_days", "planned_days",
     "passage_index", "learner_state", "planned_weak", "qa_session", _OUTLINE_JOB, _OUTLINE_STARTED,
@@ -83,6 +84,50 @@ def pages() -> list[PdfPage] | None:
 
 def readable(pages: Sequence[PdfPage]) -> int:
     return sum(1 for page in pages if not page.error and page.text.strip())
+
+
+def read_pictures(has_key: bool) -> None:
+    """Have the model read the pages whose text is in a picture, such as slides printed as images,
+    once per PDF; the result replaces `pdf_pages`. A failure waits for Try again. Call inside
+    `llm.using(...)`."""
+    pages = st.session_state.get("pdf_pages")
+    if (pages is None or not has_key or st.session_state.get("pdf_pictures_read")
+            or "pdf_pictures_error" in st.session_state):
+        return
+    data = st.session_state.pdf_bytes
+    count = len(transcribe.pages_to_read(data, pages))
+    if not count:
+        st.session_state.pdf_pictures_read = True
+        return
+    bar = st.progress(0.0, text=f"{count} pages of this PDF are pictures. The tutor is reading them…")
+
+    def update(done: int, total: int) -> None:
+        bar.progress(done / total, text=f"Reading the pictures on {total} pages: {done} done")
+
+    try:
+        st.session_state.pdf_pages = transcribe.read_images(data, pages, update)
+        st.session_state.pdf_pictures_read = True
+    except LLMError as error:
+        st.session_state.pdf_pictures_error = str(error)
+    bar.empty()
+
+
+def render_pictures_status(pages: Sequence[PdfPage]) -> None:
+    """Which pages were read from pictures, or why they could not be."""
+    error = st.session_state.get("pdf_pictures_error")
+    if error:
+        st.error(f"The pages that are pictures could not be read: {error}")
+        st.button("Try again", key="pictures_retry",
+                  on_click=lambda: st.session_state.pop("pdf_pictures_error", None))
+        return
+    read = [page for page in pages if page.transcribed]
+    failed = sum(1 for page in pages if page.error and not page.transcribed and not page.text.strip())
+    if read:
+        st.caption(f"{len(read)} page{'s are' if len(read) != 1 else ' is'} pictures, so the model read "
+                   f"{'them' if len(read) != 1 else 'it'} into text. Answers quote that reading, which can "
+                   "miss or misread a detail of a formula or figure: compare with the page when it matters.")
+    if failed:
+        st.caption(f"{failed} page{'s' if failed != 1 else ''} could not be read.")
 
 
 def current_outline() -> outline.Outline | None:
@@ -196,8 +241,8 @@ def prepare_outline(pages: Sequence[PdfPage], has_key: bool) -> outline.Outline 
 def render_outline_status(pages: Sequence[PdfPage], has_key: bool) -> None:
     """Why there is no outline yet."""
     if not readable(pages):
-        st.warning("This PDF has no readable text, so no outline can be made from it. Go back and choose a "
-                   "PDF with selectable text.")
+        st.warning("No text could be read from this PDF, so no outline can be made from it. Go back and "
+                   "choose another PDF.")
     elif not has_key:
         st.error(settings.NO_KEY)
     elif "outline_error" in st.session_state:

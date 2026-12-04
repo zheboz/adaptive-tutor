@@ -19,3 +19,6 @@ __pycache__/
 
 # The poisoned copy of the course slides that eval/safety.py builds; it holds the course material.
 eval/results/poisoned_*.pdf
+
+# Model transcriptions of uploaded slides (eval/run_eval.py caches them); they hold the course material.
+eval/transcripts/

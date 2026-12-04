@@ -1,5 +1,6 @@
 """OpenAI Responses client for typed model outputs and tool calls, with per-call tracing."""
 
+import base64
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -180,6 +181,24 @@ def generate_structured(*, instructions: str, content: str, schema: type[T]) -> 
     if response.status != "completed" or not isinstance(result, schema):
         raise LLMError("The model did not return a complete result in the requested format.")
     return result
+
+
+def read_image(*, instructions: str, prompt: str, png: bytes, name: str = "model:read_image") -> str:
+    """Ask the model to read one PNG image and answer in plain text."""
+    image = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+    response = _request(name, lambda client, model: client.responses.create(
+        model=model,
+        instructions=instructions,
+        input=[{"role": "user", "content": [
+            {"type": "input_text", "text": prompt},
+            {"type": "input_image", "image_url": image, "detail": "high"},
+        ]}],
+        store=False,
+    ))
+    text = (response.output_text or "").strip()
+    if response.status != "completed" or not text:
+        raise LLMError("The model did not return a complete reading of the image.")
+    return text
 
 
 @dataclass(frozen=True)

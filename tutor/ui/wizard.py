@@ -82,12 +82,17 @@ def _material() -> None:
         st.file_uploader("PDF to study", type=["pdf"], key=material.UPLOAD_KEY, on_change=material.keep_upload,
                          label_visibility="collapsed")
         pages = material.pages()
+        if pages is not None:
+            # Slides printed as pictures have no text to extract: the model reads them first.
+            material.read_pictures(settings.current_key() is not None)
+            pages = material.pages()
         if st.session_state.get("pdf_error"):
             st.error(st.session_state.pdf_error)
         elif pages is not None:
             name = st.session_state.pdf_name
             st.success(f"{name} · {len(pages)} page{'s' if len(pages) != 1 else ''}, "
                        f"{material.readable(pages)} with readable text")
+            material.render_pictures_status(pages)
             # The topics are listed in the background while the learner finishes this step.
             material.start_outline(pages, settings.current_key() is not None)
             if material.outline_running():
