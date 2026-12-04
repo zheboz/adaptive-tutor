@@ -1,0 +1,67 @@
+item,claude,note
+1,1,
+2,1,
+3,1,
+4,1,
+5,1,
+6,1,
+7,0,Gives outcome/trajectory/step levels instead of code -> LLM judge -> humans
+8,1,
+9,1,
+10,1,
+11,1,
+12,1,Rule 3: the 2.6-point standard error is supporting detail the question does not ask for
+13,1,Rule 3: paper attributions not asked for
+14,1,
+15,1,
+16,1,Rule 3: the all-four pass condition is not asked for
+17,0,Rule 1: omits that the answer explained intuitively (one of the three listed uses)
+18,1,
+19,1,
+20,1,
+21,1,
+22,1,
+23,1,
+24,1,
+25,0,Misses point 2: results returned in one user message matched by tool_use_id
+26,1,
+27,1,
+28,1,
+29,1,
+30,1,"Rule 4: says adaptive thinking, but resending the thinking block with each result conveys interleaving"
+31,1,"Rule 4: says adaptive thinking, but resending the thinking block with each result conveys interleaving"
+32,1,Rule 3: paper attributions not asked for
+33,1,
+34,0,Claims they do not disagree and that the trace says Portland has rain; contradicts rubric
+35,1,
+36,1,
+37,1,
+38,1,
+39,1,
+40,1,Rule 3: paper attributions not asked for
+41,0,Rule 1: omits that the answer explained intuitively (one of the three listed uses)
+42,0,Wrong number: says the example returns 1-2K tokens; rubric says about 60 here (1-2K is typical)
+43,1,
+44,1,
+45,1,
+46,0,Answer is truncated; misses that TOOLS derives description from fn.__doc__
+47,1,
+48,1,
+49,0,"Rule 4: ""recent papers"" is vaguer than the 2025+ preference stored in m5"
+50,1,
+51,1,
+52,1,
+53,0,Rule 1: omits that runs differ; repeated runs appear only as a measurement practice
+54,1,
+55,1,
+56,1,
+57,1,
+58,0,Misses point 2: one extra model call and cutting at a turn boundary
+59,0,Says the passages show no such trace; does not give the different-weather explanation
+60,1,
+61,1,
+62,1,
+63,1,"Rule 6: ""no meaning for embeddings"" is an overstatement, not a contradiction of the rubric"
+64,1,
+65,1,
+66,1,
